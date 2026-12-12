@@ -1,6 +1,15 @@
 import { createConcept, createLink, newId } from './factory';
 import { ancestorsOf, canBeHierarchy, descendantsOf, getHierarchy, getVisibility } from './hierarchy';
-import type { Concept, Link, LinkKind, MapDoc, Point } from './types';
+import {
+  type Concept,
+  type DrawingLayer,
+  type DrawingStroke,
+  type Link,
+  type LinkKind,
+  type MapDoc,
+  type Point,
+  NODES_LAYER_ID,
+} from './types';
 
 /**
  * Operações puras sobre o documento. Recebem um rascunho (immer draft) e o modificam.
@@ -274,4 +283,167 @@ export function repairIntegrity(doc: MapDoc) {
   for (const l of hier) {
     if (canBeHierarchy(doc, l.source, l.target).ok) l.kind = 'hierarchy';
   }
+}
+
+/** Garante que o documento tenha a estrutura `drawings` inicializada. */
+export function ensureDrawingDoc(doc: MapDoc): {
+  layers: Record<string, DrawingLayer>;
+  order: string[];
+  strokes: Record<string, DrawingStroke>;
+} {
+  if (!doc.drawings) {
+    doc.drawings = {
+      layers: doc.drawingLayers ?? {},
+      layerOrder: doc.layerOrder ?? [],
+      strokes: doc.strokes ?? {},
+    };
+  }
+
+  const d = doc.drawings;
+
+  if (!d.layers || Object.keys(d.layers).length === 0) {
+    const bgLayer: DrawingLayer = {
+      id: 'bg-layer-1',
+      name: 'Fundo',
+      visible: true,
+      locked: false,
+      opacity: 1,
+      createdAt: Date.now() - 1000,
+    };
+    const defaultLayer: DrawingLayer = {
+      id: 'default-layer-1',
+      name: 'Anotações',
+      visible: true,
+      locked: false,
+      opacity: 1,
+      createdAt: Date.now(),
+    };
+    d.layers = {
+      [bgLayer.id]: bgLayer,
+      [defaultLayer.id]: defaultLayer,
+    };
+  }
+  if (!d.layerOrder || d.layerOrder.length === 0) {
+    // Por padrão: Fundo (abaixo dos nós), Nós, Anotações (acima dos nós)
+    d.layerOrder = ['bg-layer-1', NODES_LAYER_ID, 'default-layer-1'];
+  } else if (!d.layerOrder.includes(NODES_LAYER_ID)) {
+    d.layerOrder.unshift(NODES_LAYER_ID);
+  }
+  if (!d.strokes) {
+    d.strokes = {};
+  }
+
+  // Sincroniza referências legadas para retrocompatibilidade
+  doc.drawingLayers = d.layers;
+  doc.layerOrder = d.layerOrder;
+  doc.strokes = d.strokes;
+
+  return {
+    layers: d.layers,
+    order: d.layerOrder,
+    strokes: d.strokes,
+  };
+}
+
+export function addStroke(doc: MapDoc, stroke: DrawingStroke) {
+  const d = ensureDrawingDoc(doc);
+  d.strokes[stroke.id] = stroke;
+  touch(doc);
+}
+
+export function deleteStroke(doc: MapDoc, strokeId: string) {
+  const d = ensureDrawingDoc(doc);
+  if (d.strokes[strokeId]) {
+    delete d.strokes[strokeId];
+    touch(doc);
+  }
+}
+
+export function deleteStrokes(doc: MapDoc, strokeIds: string[]) {
+  const d = ensureDrawingDoc(doc);
+  let changed = false;
+  for (const id of strokeIds) {
+    if (d.strokes[id]) {
+      delete d.strokes[id];
+      changed = true;
+    }
+  }
+  if (changed) touch(doc);
+}
+
+export function addDrawingLayer(doc: MapDoc, name?: string, position?: 'top' | 'bottom'): DrawingLayer {
+  const d = ensureDrawingDoc(doc);
+  const layerNum = Object.keys(d.layers).length + 1;
+  const layer: DrawingLayer = {
+    id: newId('layer'),
+    name: name?.trim() || `Camada ${layerNum}`,
+    visible: true,
+    locked: false,
+    opacity: 1,
+    createdAt: Date.now(),
+  };
+  d.layers[layer.id] = layer;
+  if (position === 'bottom') {
+    d.order.unshift(layer.id);
+  } else {
+    d.order.push(layer.id);
+  }
+  doc.drawings!.layerOrder = d.order;
+  doc.layerOrder = d.order;
+  touch(doc);
+  return layer;
+}
+
+export function updateDrawingLayer(doc: MapDoc, layerId: string, patch: Partial<DrawingLayer>) {
+  const d = ensureDrawingDoc(doc);
+  const layer = d.layers[layerId];
+  if (!layer) return;
+  Object.assign(layer, patch);
+  touch(doc);
+}
+
+export function deleteDrawingLayer(doc: MapDoc, layerId: string) {
+  const d = ensureDrawingDoc(doc);
+  const drawingLayerCount = Object.keys(d.layers).length;
+  // Preserva pelo menos 1 camada de desenho
+  if (drawingLayerCount <= 1) return;
+
+  delete d.layers[layerId];
+  const newOrder = d.order.filter((id) => id !== layerId);
+  d.order = newOrder;
+  doc.drawings!.layerOrder = newOrder;
+  doc.layerOrder = newOrder;
+
+  // Remove também todos os traços associados a essa camada
+  for (const [sId, stroke] of Object.entries(d.strokes)) {
+    if (stroke.layerId === layerId) {
+      delete d.strokes[sId];
+    }
+  }
+  touch(doc);
+}
+
+export function reorderLayers(doc: MapDoc, newOrder: string[]) {
+  const d = ensureDrawingDoc(doc);
+  const currentSet = new Set(d.order);
+  const validNew = newOrder.filter((id) => currentSet.has(id));
+  for (const id of d.order) {
+    if (!validNew.includes(id)) validNew.push(id);
+  }
+  d.order = validNew;
+  doc.drawings!.layerOrder = validNew;
+  doc.layerOrder = validNew;
+  touch(doc);
+}
+
+export function clearLayerStrokes(doc: MapDoc, layerId: string) {
+  const d = ensureDrawingDoc(doc);
+  let changed = false;
+  for (const [sId, stroke] of Object.entries(d.strokes)) {
+    if (stroke.layerId === layerId) {
+      delete d.strokes[sId];
+      changed = true;
+    }
+  }
+  if (changed) touch(doc);
 }

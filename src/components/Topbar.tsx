@@ -23,6 +23,15 @@ import {
   ChevronDown,
   MousePointer,
   Hand,
+  Pen,
+  Highlighter,
+  Eraser,
+  Image as ImageIcon,
+  FileText,
+  FileCode,
+  FileArchive,
+  FileJson,
+  Upload,
 } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useEditor } from '../state/editorStore';
@@ -39,6 +48,17 @@ import {
 import { renameMap, retrySave } from '../state/session';
 import { IconButton, Tooltip } from './ui';
 import { GentooLogo } from './GentooLogo';
+import { LayersPopover } from './LayersPopover';
+import { DrawingStylePopover } from './DrawingStylePopover';
+import { CanvasBackgroundPopover } from './CanvasBackgroundPopover';
+import {
+  exportMapPng,
+  exportMapPdf,
+  exportMapSvg,
+  exportBackupZip,
+  exportMapJson,
+} from '../io/export';
+import { getFlowContainer } from '../canvas/flowApi';
 
 export function Topbar() {
   const doc = useEditor((s) => s.doc);
@@ -52,6 +72,7 @@ export function Topbar() {
   const theme = useUI((s) => s.theme);
   const connectMode = useUI((s) => s.connectMode);
   const tool = useUI((s) => s.tool);
+  const drawingColor = useUI((s) => s.drawingColor);
   const setUI = useUI((s) => s.set);
   const setPref = useUI((s) => s.setPref);
   const openDialog = useUI((s) => s.openDialog);
@@ -182,7 +203,7 @@ export function Topbar() {
         </div>
       </div>
 
-      {/* Centro: Ferramentas de Seleção e Edição */}
+      {/* Centro: Ferramentas de Seleção, Desenho Livre e Edição */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
         <div
           style={{
@@ -193,7 +214,7 @@ export function Topbar() {
             borderRadius: 'var(--radius-sm)',
             padding: 2,
             gap: 2,
-            marginRight: 4,
+            marginRight: 2,
           }}
         >
           <IconButton
@@ -212,7 +233,76 @@ export function Topbar() {
           >
             <Hand size={15} />
           </IconButton>
+
+          <div className="divider-v" style={{ height: 16, margin: '0 2px' }} />
+
+          <IconButton
+            label="Caneta (Desenho livre vetorial no mapa)"
+            shortcut="P"
+            active={tool === 'pen'}
+            onClick={() => setUI({ tool: 'pen' })}
+          >
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Pen size={15} />
+              {tool === 'pen' && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: -3,
+                    right: -3,
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    backgroundColor: drawingColor,
+                    border: '1px solid var(--bg-surface)',
+                  }}
+                />
+              )}
+            </div>
+          </IconButton>
+
+          <IconButton
+            label="Marca-texto (Traço translúcido de destaque)"
+            shortcut="M"
+            active={tool === 'highlighter'}
+            onClick={() => setUI({ tool: 'highlighter' })}
+          >
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Highlighter size={15} />
+              {tool === 'highlighter' && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: -3,
+                    right: -3,
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    backgroundColor: drawingColor,
+                    border: '1px solid var(--bg-surface)',
+                  }}
+                />
+              )}
+            </div>
+          </IconButton>
+
+          <IconButton
+            label="Borracha (Apaga traços inteiros ao clicar ou arrastar por cima)"
+            shortcut="E"
+            active={tool === 'eraser'}
+            onClick={() => setUI({ tool: 'eraser' })}
+          >
+            <Eraser size={15} />
+          </IconButton>
+
+          <div className="divider-v" style={{ height: 16, margin: '0 2px' }} />
+
+          {/* Seletor direto de Cor e Espessura da Caneta */}
+          <DrawingStylePopover />
         </div>
+
+        {/* Gerenciador Expansível de Camadas e Subcamadas */}
+        <LayersPopover />
 
         <div className="divider-v" />
 
@@ -339,12 +429,94 @@ export function Topbar() {
           <Search size={16} />
         </IconButton>
 
-        <IconButton
-          label="Exportar e Importar (JSON, ZIP, Imagem, PDF)"
-          onClick={() => openDialog('export')}
-        >
-          <Download size={16} />
-        </IconButton>
+        {/* Menu de Exportação Rápida e Backup */}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Exportar Imagem PNG, PDF ou Backup"
+              aria-label="Exportar mapa"
+            >
+              <Download size={16} />
+            </button>
+          </DropdownMenu.Trigger>
+
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className="menu" align="end" sideOffset={6} style={{ minWidth: 230 }}>
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => {
+                  const container = getFlowContainer();
+                  if (container && doc) {
+                    void exportMapPng(container, doc.name);
+                  }
+                }}
+              >
+                <ImageIcon size={14} style={{ color: 'var(--primary)' }} />
+                <span>Exportar como PNG (Imagem)</span>
+              </DropdownMenu.Item>
+
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => {
+                  const container = getFlowContainer();
+                  if (container && doc) {
+                    void exportMapPdf(container, doc.name);
+                  }
+                }}
+              >
+                <FileText size={14} style={{ color: 'var(--primary)' }} />
+                <span>Exportar como PDF</span>
+              </DropdownMenu.Item>
+
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => {
+                  const container = getFlowContainer();
+                  if (container && doc) {
+                    void exportMapSvg(container, doc.name);
+                  }
+                }}
+              >
+                <FileCode size={14} style={{ color: 'var(--primary)' }} />
+                <span>Exportar como Vetor SVG</span>
+              </DropdownMenu.Item>
+
+              <DropdownMenu.Separator className="menu-sep" />
+
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => {
+                  if (doc) exportMapJson(doc);
+                }}
+              >
+                <FileJson size={14} />
+                <span>Salvar Arquivo JSON (.cmap.json)</span>
+              </DropdownMenu.Item>
+
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => {
+                  if (doc) void exportBackupZip(doc);
+                }}
+              >
+                <FileArchive size={14} />
+                <span>Backup Completo (.cmapzip)</span>
+              </DropdownMenu.Item>
+
+              <DropdownMenu.Separator className="menu-sep" />
+
+              <DropdownMenu.Item
+                className="menu-item"
+                onSelect={() => openDialog('export')}
+              >
+                <Upload size={14} />
+                <span>Mais opções / Importar…</span>
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
 
         <IconButton
           label="Armazenamento Local & Limpeza"
@@ -367,6 +539,8 @@ export function Topbar() {
         >
           {theme === 'dark' ? <Moon size={16} /> : theme === 'light' ? <Sun size={16} /> : <Laptop size={16} />}
         </IconButton>
+
+        <CanvasBackgroundPopover />
 
         <div className="divider-v" />
 

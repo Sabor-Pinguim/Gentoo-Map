@@ -126,7 +126,7 @@ export interface Concept {
 export type LinkKind = 'hierarchy' | 'cross';
 export type LineStyle = 'auto' | 'solid' | 'dashed' | 'dotted';
 export type CurveStyle = 'straight' | 'curved';
-export type ArrowStyle = 'end' | 'none' | 'both';
+export type ArrowStyle = 'end' | 'start' | 'both' | 'none';
 
 export interface LinkStyle {
   line: LineStyle;
@@ -150,6 +150,37 @@ export type LayoutDirection = 'TB' | 'LR';
 
 export interface MapSettings {
   layoutDirection: LayoutDirection;
+  backgroundColor?: string;
+}
+
+export const NODES_LAYER_ID = 'nodes-layer';
+
+export type DrawingToolType = 'pen' | 'highlighter';
+
+export interface DrawingLayer {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  createdAt: number;
+}
+
+export interface DrawingStroke {
+  id: string;
+  layerId: string;
+  tool: DrawingToolType;
+  color: string;
+  width: number;
+  opacity: number;
+  points: Point[];
+  createdAt: number;
+}
+
+export interface DrawingsData {
+  layers: Record<string, DrawingLayer>;
+  layerOrder: string[];
+  strokes: Record<string, DrawingStroke>;
 }
 
 export interface MapDoc {
@@ -161,6 +192,13 @@ export interface MapDoc {
   concepts: Record<string, Concept>;
   links: Record<string, Link>;
   settings: MapSettings;
+  drawings?: DrawingsData;
+  /** @deprecated Mantido para retrocompatibilidade em tempo de execução */
+  drawingLayers?: Record<string, DrawingLayer>;
+  /** @deprecated Mantido para retrocompatibilidade em tempo de execução */
+  layerOrder?: string[];
+  /** @deprecated Mantido para retrocompatibilidade em tempo de execução */
+  strokes?: Record<string, DrawingStroke>;
 }
 
 /** Resumo leve de um mapa usado na listagem. */

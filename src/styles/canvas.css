@@ -20,6 +20,11 @@
 .canvas-container.tool-hand:active {
   cursor: grabbing;
 }
+.canvas-container.tool-pen,
+.canvas-container.tool-highlighter,
+.canvas-container.tool-eraser {
+  cursor: crosshair;
+}
 
 /* Retângulo da área de seleção (Marquee Selection) */
 .react-flow__selection {
@@ -38,6 +43,62 @@
 
 .react-flow {
   background: var(--bg-canvas) !important;
+}
+
+/* Ordem de profundidade (Stacking Context) do Viewport e suporte a camadas de desenho */
+.react-flow__viewport {
+  isolation: isolate;
+}
+
+.react-flow__viewport-portal {
+  z-index: auto !important;
+  pointer-events: none !important;
+}
+
+/* Camada de desenho no fundo: posicionada estritamente abaixo dos nós e arestas */
+.drawing-svg-layer.drawing-underlay {
+  z-index: 1 !important;
+}
+
+/* Conexões (Arestas) */
+.react-flow__edges {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5 !important;
+}
+
+.react-flow__edges svg {
+  overflow: visible !important;
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Nós do mapa conceitual: ficam acima do desenho de fundo e abaixo da sobreposição */
+.react-flow__nodes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10 !important;
+}
+
+.react-flow__node {
+  z-index: 10 !important;
+}
+
+.react-flow__node.selected {
+  z-index: 1000 !important;
+}
+
+/* Camada de desenho de sobreposição: desenha por cima dos nós e arestas */
+.drawing-svg-layer.drawing-overlay {
+  z-index: 20 !important;
 }
 
 /* React flow controls and attribution styling */
@@ -340,17 +401,20 @@
 
 /* Path styles */
 .react-flow__edge-path {
-  stroke-width: 1.8;
+  stroke: var(--edge);
+  stroke-width: 2.2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   transition: stroke var(--dur-fast), stroke-width var(--dur-fast);
 }
 
 .react-flow__edge.selected .react-flow__edge-path {
   stroke: var(--accent) !important;
-  stroke-width: 2.4 !important;
+  stroke-width: 2.8px !important;
 }
 
 .edge-cross {
-  stroke-dasharray: 4 3;
+  stroke-dasharray: 6 4;
 }
 
 /* Quick Add Node Handle */
